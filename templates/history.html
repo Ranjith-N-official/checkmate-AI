@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Investigation Archive — Checkmate AI{% endblock %}
+{% block breadcrumb %}ARCHIVE{% endblock %}
+{% block content %}
+<section class="page-content archive-page">
+  <div class="eyebrow"><span class="eyebrow-line"></span> RESEARCH LIBRARY</div>
+  <h1 class="archive-title">The investigation<br><em>archive.</em></h1>
+  <p class="hero-description">A record of the claims you've brought into question.</p>
+
+  {% if investigations %}
+  <div class="archive-list">
+    {% for item in investigations %}
+    <article class="archive-item">
+      <div class="archive-id">CM-{{ "%04d"|format(item.id) }}</div>
+      <div class="archive-main"><h3>{{ item.claim }}</h3><p>{{ item.created_at[:10] }} · {{ item.status }}</p></div>
+      <button class="small-outline-button" onclick="loadArchivedInvestigation({{ item.id }})">View report ↗</button>
+    </article>
+    {% endfor %}
+  </div>
+  <div id="archiveReport" class="report-panel hidden"></div>
+  {% else %}
+  <div class="empty-state archive-empty"><span class="empty-symbol">⌕</span><div><strong>No investigations yet.</strong><p>Your saved research will be collected here.</p><a class="text-link" href="{{ url_for('index') }}">Start your first investigation ↗</a></div></div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>window.CHECKMATE_GET_URL = "{{ url_for('get_investigation', investigation_id=0) }}";</script>
+{% endblock %}

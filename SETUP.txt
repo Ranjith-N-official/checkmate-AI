@@ -1,0 +1,13 @@
+CHECKMATE AI — CLEAN PROJECT
+
+1. Extract this ZIP. Open the Checkmate_AI folder in VS Code.
+2. In Terminal, run:
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+3. Optional local AI: copy .env.example to .env. Ollama must be running with qwen3:4b installed.
+4. Start the app:
+   python app.py
+5. Open http://127.0.0.1:5000
+
+Your investigation database is created automatically as checkmate.db. If you already have a checkmate.db with saved investigations, copy it into this folder before starting the app. Do not overwrite your existing database.

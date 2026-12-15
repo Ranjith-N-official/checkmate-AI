@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Checkmate AI — Investigation Workspace{% endblock %}
+{% block content %}
+<div class="page-content">
+  <section class="hero-panel">
+    <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-mark">✳</span> THE INVESTIGATION ROOM <span class="eyebrow-rule"></span></div>
+      <h1>Every claim has<br>a <em>story.</em> Find the evidence.</h1>
+      <p class="hero-description">Investigate what you hear. Examine where it came from. Discover what the available evidence actually says.</p>
+      <div class="hero-points"><span><i>01</i> QUESTION</span><span><i>02</i> INVESTIGATE</span><span><i>03</i> UNDERSTAND</span></div>
+    </div>
+    <div class="hero-visual" aria-hidden="true"><div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div><div class="visual-core"><div class="core-ring">CM</div><span>TRACE THE TRUTH</span></div><div class="float-tag tag-claim">◈ &nbsp; CLAIM</div><div class="float-tag tag-source">↗ &nbsp; SOURCE</div><div class="float-tag tag-evidence">✳ &nbsp; EVIDENCE</div><div class="visual-cross">✳</div></div>
+    <div class="hero-bottomline"><span>INDEPENDENT RESEARCH</span><span class="bottomline-sep">/</span><span>TRANSPARENT FINDINGS</span><span class="hero-edition">VOL. 01 — ALWAYS QUESTION</span></div>
+  </section>
+
+  <section class="composer-section" id="new-investigation">
+    <div class="section-heading"><div><div class="eyebrow section-kicker">01 / START HERE</div><h2>What should we investigate?</h2><p>Enter a claim, statement, headline or question worth examining.</p></div><div class="section-stamp"><span>NEW</span><small>INQUIRY</small></div></div>
+    <form id="investigationForm" class="composer"><div class="composer-top"><label for="claimInput"><span class="field-number">A.</span> CLAIM OR QUESTION</label><span class="field-counter">RESEARCH INPUT</span></div>
+      <textarea id="claimInput" name="claim" maxlength="1000" placeholder="For example: Does drinking coffee reduce the risk of heart disease?" required></textarea>
+      <div class="composer-footer"><div class="input-hint"><span>↳</span> Specific names, dates and context can improve research relevance.</div><button class="primary-button" id="investigateButton" type="submit"><span>Begin investigation</span><b>↗</b></button></div>
+    </form>
+    <div class="trust-note"><span>ⓘ</span> Research results are leads for examination, not automatic proof. Check original sources and limitations before drawing conclusions.</div>
+  </section>
+
+  <section class="results-section hidden" id="resultsSection"><div class="section-heading"><div><div class="eyebrow section-kicker">02 / THE FINDINGS</div><h2>Investigation report</h2></div><span class="status-pill" id="resultStatus">PROCESSING</span></div>
+    <div class="report-panel"><div class="report-topline"><span>CLAIM UNDER REVIEW</span><span id="resultDate"></span></div><h3 id="resultClaim"></h3>
+      <div class="verdict-row"><div><span class="mini-label">CURRENT ASSESSMENT</span><strong class="verdict" id="resultVerdict">Unverified</strong></div><div><span class="mini-label">CONFIDENCE</span><strong id="resultConfidence">Not assessed</strong></div></div>
+      <p class="result-summary" id="resultSummary"></p>
+      <section id="keyFindingsSection" class="claim-breakdown hidden"><div class="source-heading"><h3>Key findings</h3><span>AI SUMMARY</span></div><ul id="keyFindingsList"></ul></section>
+      <section id="evidenceGapsSection" class="claim-breakdown hidden"><div class="source-heading"><h3>Evidence gaps</h3></div><ul id="evidenceGapsList"></ul></section>
+      <section class="claim-breakdown"><div class="source-heading"><h3>Claim breakdown</h3><span>TESTABLE PARTS</span></div><p class="mapping-note">Wording-based divisions of the submitted claim, not independently established facts.</p><div id="claimPartsList" class="claim-parts-list"></div></section>
+      <div class="source-heading"><h3>Research leads</h3><span id="sourceCount">0 SOURCES</span></div><div id="sourceList" class="source-list"></div>
+      <div class="limitations"><strong>What this result does not establish</strong><ul id="limitationsList"></ul></div><div id="searchErrors" class="search-errors hidden"></div>
+    </div>
+  </section>
+
+  <section class="recent-section"><div class="section-heading"><div><div class="eyebrow section-kicker">03 / YOUR RESEARCH</div><h2>Recent investigations</h2><p>Return to the questions you have already explored.</p></div><a class="text-link" href="{{ url_for('history') }}">Open archive <span>↗</span></a></div>
+    {% if investigations %}<div class="recent-grid">{% for item in investigations %}<a class="recent-card" href="{{ url_for('history') }}"><span class="recent-number">CM — {{ "%03d"|format(item.id) }}</span><strong>{{ item.claim }}</strong><span class="recent-card-bottom"><span>{{ item.status }}</span><span>↗</span></span></a>{% endfor %}</div>
+    {% else %}<div class="empty-state"><div class="empty-icon">⌕</div><div><strong>Your research archive starts here.</strong><p>Every investigation you run will be collected here.</p></div><span class="empty-index">NO RECORDS YET</span></div>{% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script>window.CHECKMATE_INVESTIGATE_URL = "{{ url_for('investigate') }}";</script>{% endblock %}

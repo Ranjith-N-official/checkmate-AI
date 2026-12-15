@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Something went wrong — Checkmate AI{% endblock %}
+{% block content %}
+<section class="page-content error-page">
+  <div class="eyebrow">SYSTEM NOTICE</div>
+  <h1>We hit an <em>unexpected issue.</em></h1>
+  <p>Please return to the workspace and try again. If the problem continues, check the error shown in the Terminal running Flask.</p>
+  <a class="primary-button button-link" href="{{ url_for('index') }}">Return to workspace ↗</a>
+</section>
+{% endblock %}
