@@ -69,7 +69,3 @@ Checkmate_AI/
     ├── css/style.css
     └── js/app.js
 ```
-
-## Before public deployment
-
-Set a private secret key, turn off debug mode, add authentication and rate limits, review search provider terms, protect stored investigation data, and implement source-level verification with evaluation tests. Do not expose the local Ollama endpoint publicly.
