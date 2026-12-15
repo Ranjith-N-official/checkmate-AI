@@ -42,8 +42,8 @@ def clean_text(value, max_length=1000):
 
 
 
+
 def build_investigation(claim):
-    # Initial wording-based split is retained for search and fallback.
     fallback_parts = extract_testable_claims(claim)
 
     query_pool = []
@@ -55,24 +55,32 @@ def build_investigation(claim):
     search_results, errors = search_queries(queries, per_query=3)
     sources = retrieve_sources(search_results, limit=6)
 
-    # Keep the existing Research Leads relevance mapping.
+    # Preserve the existing Research Leads relevance mapping.
     sources = map_source_relevance(fallback_parts, sources)
 
     analysis = build_analysis(claim, sources)
-
-    # One AI report generates summary, findings, evidence gaps and claim parts.
     ai_result = optional_local_ai(claim, sources)
 
-    summary = ai_result.get("short_answer") or analysis["summary"]
-    key_findings = ai_result.get("key_findings") or []
-    evidence_gaps = ai_result.get("evidence_gaps") or []
+    if not isinstance(ai_result, dict):
+        ai_result = {
+            "short_answer": analysis["summary"],
+            "key_findings": [],
+            "evidence_gaps": [
+                "The AI provider did not return a usable investigation."
+            ],
+            "claim_parts": [],
+        }
 
-    # Prefer AI-generated claim decomposition.
+    summary = ai_result.get("short_answer") or analysis["summary"]
+    findings = ai_result.get("key_findings") or []
+    gaps = ai_result.get("evidence_gaps") or []
     ai_parts = ai_result.get("claim_parts") or []
+
     if ai_parts:
         claim_parts = [
-            {"id": index + 1, "text": part}
-            for index, part in enumerate(ai_parts[:6])
+            {"id": i + 1, "text": str(part)}
+            for i, part in enumerate(ai_parts[:6])
+            if str(part).strip()
         ]
     else:
         claim_parts = [
@@ -81,15 +89,12 @@ def build_investigation(claim):
         ]
 
     if ai_result.get("error"):
-        evidence_gaps.insert(
-            0,
-            "AI generation error: " + str(ai_result["error"])[:500]
-        )
+        gaps.insert(0, "AI provider error: " + str(ai_result["error"])[:400])
 
     analysis.update({
         "summary": summary,
-        "key_findings": key_findings,
-        "evidence_gaps": evidence_gaps,
+        "key_findings": findings,
+        "evidence_gaps": gaps,
         "claim_parts": claim_parts,
         "local_ai_assessment": ai_result,
         "analysis_mode": "Groq AI investigation",
@@ -97,12 +102,12 @@ def build_investigation(claim):
         "confidence": "Not assessed",
     })
 
-    if sources:
-        status = "Research completed"
-    elif not ai_result.get("error"):
-        status = "AI answer generated — no research sources"
-    else:
-        status = "AI provider error"
+    status = (
+        "Research completed" if sources
+        else "AI answer generated — no research sources"
+        if not ai_result.get("error")
+        else "AI provider error"
+    )
 
     return {
         "claim": claim,
@@ -113,8 +118,8 @@ def build_investigation(claim):
         "summary": summary,
         "supporting": analysis.get("supporting", []),
         "contradicting": analysis.get("contradicting", []),
-        "key_findings": key_findings,
-        "evidence_gaps": evidence_gaps,
+        "key_findings": findings,
+        "evidence_gaps": gaps,
         "sources": sources,
         "source_breakdown": analysis.get("source_breakdown", {}),
         "retrieved_count": analysis.get("retrieved_count", 0),
