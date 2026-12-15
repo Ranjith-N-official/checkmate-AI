@@ -41,60 +41,80 @@ def clean_text(value, max_length=1000):
     return re.sub(r"\s+", " ", (value or "")).strip()[:max_length]
 
 
+
 def build_investigation(claim):
-    claim_parts = extract_testable_claims(claim)
+    # Initial wording-based split is retained for search and fallback.
+    fallback_parts = extract_testable_claims(claim)
 
     query_pool = []
-    for part in claim_parts:
+    for part in fallback_parts:
         query_pool.extend(make_queries(part["text"])[:2])
 
     queries = list(dict.fromkeys(query_pool))[:6] or make_queries(claim)
 
     search_results, errors = search_queries(queries, per_query=3)
     sources = retrieve_sources(search_results, limit=6)
-    sources = map_source_relevance(claim_parts, sources)
+
+    # Keep the existing Research Leads relevance mapping.
+    sources = map_source_relevance(fallback_parts, sources)
 
     analysis = build_analysis(claim, sources)
 
-    local_result = optional_local_ai(claim, sources)
+    # One AI report generates summary, findings, evidence gaps and claim parts.
+    ai_result = optional_local_ai(claim, sources)
 
-    if local_result:
-        analysis["local_ai_assessment"] = local_result
-        analysis["analysis_mode"] = (
-            f"{local_result.get('provider', 'AI')} answer"
-        )
-        analysis["summary"] = local_result.get(
-            "short_answer",
-            analysis.get("summary", "No answer generated.")
-        )
-        analysis["key_findings"] = local_result.get("key_findings", [])
-        analysis["evidence_gaps"] = local_result.get("evidence_gaps", [])
+    summary = ai_result.get("short_answer") or analysis["summary"]
+    key_findings = ai_result.get("key_findings") or []
+    evidence_gaps = ai_result.get("evidence_gaps") or []
+
+    # Prefer AI-generated claim decomposition.
+    ai_parts = ai_result.get("claim_parts") or []
+    if ai_parts:
+        claim_parts = [
+            {"id": index + 1, "text": part}
+            for index, part in enumerate(ai_parts[:6])
+        ]
     else:
-        analysis["summary"] = (
-            "AI could not generate an answer. Please try again."
+        claim_parts = [
+            {"id": part["id"], "text": part["text"]}
+            for part in fallback_parts
+        ]
+
+    if ai_result.get("error"):
+        evidence_gaps.insert(
+            0,
+            "AI generation error: " + str(ai_result["error"])[:500]
         )
-        analysis["key_findings"] = []
-        analysis["evidence_gaps"] = ["AI provider unavailable."]
 
-    analysis["verdict"] = "Unverified"
-    analysis["confidence"] = "Not assessed"
+    analysis.update({
+        "summary": summary,
+        "key_findings": key_findings,
+        "evidence_gaps": evidence_gaps,
+        "claim_parts": claim_parts,
+        "local_ai_assessment": ai_result,
+        "analysis_mode": "Groq AI investigation",
+        "verdict": "Unverified",
+        "confidence": "Not assessed",
+    })
 
-    status = "Research completed" if sources else "Research unavailable"
+    if sources:
+        status = "Research completed"
+    elif not ai_result.get("error"):
+        status = "AI answer generated — no research sources"
+    else:
+        status = "AI provider error"
 
     return {
         "claim": claim,
-        "claim_parts": [
-            {"id": p["id"], "text": p["text"]}
-            for p in claim_parts
-        ],
+        "claim_parts": claim_parts,
         "status": status,
         "verdict": "Unverified",
         "confidence": "Not assessed",
-        "summary": analysis["summary"],
+        "summary": summary,
         "supporting": analysis.get("supporting", []),
         "contradicting": analysis.get("contradicting", []),
-        "key_findings": analysis.get("key_findings", []),
-        "evidence_gaps": analysis.get("evidence_gaps", []),
+        "key_findings": key_findings,
+        "evidence_gaps": evidence_gaps,
         "sources": sources,
         "source_breakdown": analysis.get("source_breakdown", {}),
         "retrieved_count": analysis.get("retrieved_count", 0),
@@ -102,6 +122,7 @@ def build_investigation(claim):
         "search_errors": list(dict.fromkeys(errors)),
         "analysis": analysis,
     }
+
 
 
 @app.route("/")
