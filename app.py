@@ -43,7 +43,9 @@ def clean_text(value, max_length=1000):
 
 
 
+
 def build_investigation(claim):
+    # Rule-based fallback is retained for search query generation.
     fallback_parts = extract_testable_claims(claim)
 
     query_pool = []
@@ -55,78 +57,68 @@ def build_investigation(claim):
     search_results, errors = search_queries(queries, per_query=3)
     sources = retrieve_sources(search_results, limit=6)
 
-    # Preserve the existing Research Leads relevance mapping.
+    # Preserve existing source relevance mapping.
     sources = map_source_relevance(fallback_parts, sources)
 
     analysis = build_analysis(claim, sources)
+
+    # Groq generates the answer, findings, evidence gaps and claim breakdown.
     ai_result = optional_local_ai(claim, sources)
 
-    if not isinstance(ai_result, dict):
-        ai_result = {
-            "short_answer": analysis["summary"],
-            "key_findings": [],
-            "evidence_gaps": [
-                "The AI provider did not return a usable investigation."
-            ],
-            "claim_parts": [],
-        }
+    if ai_result:
+        analysis["local_ai_assessment"] = ai_result
+        analysis["analysis_mode"] = f'{ai_result.get("provider", "AI")} AI synthesis'
+        analysis["summary"] = ai_result["short_answer"]
+        analysis["key_findings"] = ai_result.get("key_findings", [])
+        analysis["evidence_gaps"] = ai_result.get("evidence_gaps", [])
 
-    summary = ai_result.get("short_answer") or analysis["summary"]
-    findings = ai_result.get("key_findings") or []
-    gaps = ai_result.get("evidence_gaps") or []
-    ai_parts = ai_result.get("claim_parts") or []
+        # Prefer AI-generated claim breakdown; use fallback if unavailable.
+        ai_parts = ai_result.get("claim_parts") or []
+        claim_parts = ai_parts if ai_parts else fallback_parts
 
-    if ai_parts:
-        claim_parts = [
-            {"id": i + 1, "text": str(part)}
-            for i, part in enumerate(ai_parts[:6])
-            if str(part).strip()
-        ]
     else:
-        claim_parts = [
-            {"id": part["id"], "text": part["text"]}
-            for part in fallback_parts
+        analysis["summary"] = (
+            "The AI service could not generate an assessment. "
+            "Please try again later."
+        )
+        analysis["key_findings"] = []
+        analysis["evidence_gaps"] = [
+            "AI assessment failed. Check the server logs and Groq configuration."
         ]
+        claim_parts = fallback_parts
 
-    if ai_result.get("error"):
-        gaps.insert(0, "AI provider error: " + str(ai_result["error"])[:400])
+    analysis["verdict"] = "Unverified"
+    analysis["confidence"] = "Not assessed"
 
-    analysis.update({
-        "summary": summary,
-        "key_findings": findings,
-        "evidence_gaps": gaps,
-        "claim_parts": claim_parts,
-        "local_ai_assessment": ai_result,
-        "analysis_mode": "Groq AI investigation",
-        "verdict": "Unverified",
-        "confidence": "Not assessed",
-    })
-
-    status = (
-        "Research completed" if sources
-        else "AI answer generated — no research sources"
-        if not ai_result.get("error")
-        else "AI provider error"
-    )
+    status = "Research completed" if sources else "Research unavailable"
 
     return {
         "claim": claim,
-        "claim_parts": claim_parts,
+        "claim_parts": [
+            {
+                "id": p.get("id", f"P{i + 1}"),
+                "text": p.get("text", ""),
+                "explanation": p.get("explanation", "")
+            }
+            for i, p in enumerate(claim_parts)
+            if p.get("text")
+        ],
         "status": status,
         "verdict": "Unverified",
         "confidence": "Not assessed",
-        "summary": summary,
+        "summary": analysis["summary"],
         "supporting": analysis.get("supporting", []),
         "contradicting": analysis.get("contradicting", []),
-        "key_findings": findings,
-        "evidence_gaps": gaps,
+        "key_findings": analysis.get("key_findings", []),
+        "evidence_gaps": analysis.get("evidence_gaps", []),
         "sources": sources,
         "source_breakdown": analysis.get("source_breakdown", {}),
         "retrieved_count": analysis.get("retrieved_count", 0),
         "limitations": analysis.get("limitations", []),
         "search_errors": list(dict.fromkeys(errors)),
-        "analysis": analysis,
+        "analysis": analysis
     }
+
 
 
 
