@@ -236,32 +236,58 @@ def _ollama_synthesis(claim: str, evidence: list[dict]) -> dict | None:
 
 
 def optional_local_ai(claim: str, sources: list[dict]) -> dict | None:
-    """
-    Preserve the existing app.py interface.
-
-    Groq is preferred when a Groq key is configured.
-    Ollama is used as a fallback when enabled.
-    """
-
     evidence = _prepare_evidence(sources)
-
-    if not evidence:
-        return None
-
     provider = os.getenv("CHECKMATE_AI_PROVIDER", "groq").lower()
 
+    prompt = _build_prompt(claim, evidence) if evidence else f"""
+You are Checkmate AI, a helpful question-answering assistant.
+
+Answer this user's question directly and clearly:
+{claim}
+
+Rules:
+- Give a useful answer in simple English.
+- If it asks about current events, weather, live scores, or today's facts,
+  do not invent current information.
+- If you cannot verify current information, clearly say so.
+- For general knowledge, answer using your knowledge.
+- Do not invent sources or citations.
+- Return ONLY valid JSON:
+{{
+  "short_answer": "Your direct answer",
+  "key_findings": [],
+  "evidence_gaps": ["No web sources were retrieved; this answer is not independently verified."]
+}}
+"""
+
     if provider == "groq":
-        result = _groq_synthesis(claim, evidence)
+        try:
+            client = OpenAI(
+                api_key=os.getenv("GROQ_API_KEY"),
+                base_url="https://api.groq.com/openai/v1",
+                timeout=60.0,
+                max_retries=1,
+            )
+            response = client.chat.completions.create(
+                model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are Checkmate AI. Answer directly. Return valid JSON only."
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                max_completion_tokens=1200,
+                temperature=0.2,
+                response_format={"type": "json_object"},
+            )
+            content = response.choices[0].message.content or ""
+            return _parse_result(content, os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"), "Groq")
+        except Exception as exc:
+            print(f"Checkmate Groq error: {type(exc).__name__}: {exc}")
+            return None
 
-        if result:
-            return result
-
-        print("Groq synthesis unavailable; checking Ollama fallback.")
-
+    if provider == "ollama" and evidence:
         return _ollama_synthesis(claim, evidence)
 
-    if provider == "ollama":
-        return _ollama_synthesis(claim, evidence)
-
-    print(f"Unknown Checkmate AI provider: {provider}")
     return None
