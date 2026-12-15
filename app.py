@@ -40,42 +40,53 @@ def init_db():
 def clean_text(value, max_length=1000):
     return re.sub(r"\s+", " ", (value or "")).strip()[:max_length]
 
+
 def build_investigation(claim):
-    # Decompose the submitted statement into explicit, testable parts.
     claim_parts = extract_testable_claims(claim)
+
     query_pool = []
     for part in claim_parts:
         query_pool.extend(make_queries(part["text"])[:2])
-    # Keep the search workload bounded while giving each subclaim a chance.
+
     queries = list(dict.fromkeys(query_pool))[:6] or make_queries(claim)
+
     search_results, errors = search_queries(queries, per_query=3)
     sources = retrieve_sources(search_results, limit=6)
     sources = map_source_relevance(claim_parts, sources)
+
     analysis = build_analysis(claim, sources)
 
-    # Optional local model synthesis. It is disabled by default and never
-    # changes the evidence collection or hides the source excerpts.
-          local_result = optional_local_ai(claim, sources)
+    local_result = optional_local_ai(claim, sources)
 
     if local_result:
         analysis["local_ai_assessment"] = local_result
-        analysis["analysis_mode"] = f"{local_result.get('provider', 'AI')} answer"
+        analysis["analysis_mode"] = (
+            f"{local_result.get('provider', 'AI')} answer"
+        )
         analysis["summary"] = local_result.get(
-            "short_answer", analysis.get("summary", "")
+            "short_answer",
+            analysis.get("summary", "No answer generated.")
         )
         analysis["key_findings"] = local_result.get("key_findings", [])
         analysis["evidence_gaps"] = local_result.get("evidence_gaps", [])
     else:
         analysis["summary"] = (
-            "I could not generate an answer right now. Please try again."
+            "AI could not generate an answer. Please try again."
         )
         analysis["key_findings"] = []
         analysis["evidence_gaps"] = ["AI provider unavailable."]
 
+    analysis["verdict"] = "Unverified"
+    analysis["confidence"] = "Not assessed"
+
     status = "Research completed" if sources else "Research unavailable"
+
     return {
         "claim": claim,
-        "claim_parts": [{"id": p["id"], "text": p["text"]} for p in claim_parts],
+        "claim_parts": [
+            {"id": p["id"], "text": p["text"]}
+            for p in claim_parts
+        ],
         "status": status,
         "verdict": "Unverified",
         "confidence": "Not assessed",
@@ -87,10 +98,11 @@ def build_investigation(claim):
         "sources": sources,
         "source_breakdown": analysis.get("source_breakdown", {}),
         "retrieved_count": analysis.get("retrieved_count", 0),
-        "limitations": analysis["limitations"],
+        "limitations": analysis.get("limitations", []),
         "search_errors": list(dict.fromkeys(errors)),
         "analysis": analysis,
     }
+
 
 @app.route("/")
 def index():
