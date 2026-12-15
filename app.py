@@ -55,14 +55,20 @@ def build_investigation(claim):
 
     # Optional local model synthesis. It is disabled by default and never
     # changes the evidence collection or hides the source excerpts.
-       if local_result:
+          local_result = optional_local_ai(claim, sources)
+
+    if local_result:
         analysis["local_ai_assessment"] = local_result
         analysis["analysis_mode"] = f"{local_result.get('provider', 'AI')} answer"
-        analysis["summary"] = local_result.get("short_answer", analysis.get("summary", ""))
+        analysis["summary"] = local_result.get(
+            "short_answer", analysis.get("summary", "")
+        )
         analysis["key_findings"] = local_result.get("key_findings", [])
         analysis["evidence_gaps"] = local_result.get("evidence_gaps", [])
     else:
-        analysis["summary"] = "I could not generate an answer right now. Please try again."
+        analysis["summary"] = (
+            "I could not generate an answer right now. Please try again."
+        )
         analysis["key_findings"] = []
         analysis["evidence_gaps"] = ["AI provider unavailable."]
 
