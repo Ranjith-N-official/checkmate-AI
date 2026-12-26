@@ -8,7 +8,7 @@ import os
 import re
 
 from engine.research import make_queries, search_queries, retrieve_sources
-from engine.analysis import build_analysis, optional_local_ai
+from engine.analysis import AIError, ask_ai
 from engine.claim_analysis import extract_testable_claims, map_source_relevance
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -45,78 +45,40 @@ def clean_text(value, max_length=1000):
 
 
 def build_investigation(claim):
-    # Rule-based fallback is retained for search query generation.
-    fallback_parts = extract_testable_claims(claim)
-
-    query_pool = []
-    for part in fallback_parts:
-        query_pool.extend(make_queries(part["text"])[:2])
-
-    queries = list(dict.fromkeys(query_pool))[:6] or make_queries(claim)
-
-    search_results, errors = search_queries(queries, per_query=3)
+    search_results, errors = search_queries(make_queries(claim)[:3], per_query=4)
     sources = retrieve_sources(search_results, limit=6)
+    sources = map_source_relevance(extract_testable_claims(claim), sources)
 
-    # Preserve existing source relevance mapping.
-    sources = map_source_relevance(fallback_parts, sources)
-
-    analysis = build_analysis(claim, sources)
-
-    # Groq generates the answer, findings, evidence gaps and claim breakdown.
-    ai_result = optional_local_ai(claim, sources)
-
-    if ai_result:
-        analysis["local_ai_assessment"] = ai_result
-        analysis["analysis_mode"] = f'{ai_result.get("provider", "AI")} AI synthesis'
-        analysis["summary"] = ai_result["short_answer"]
-        analysis["key_findings"] = ai_result.get("key_findings", [])
-        analysis["evidence_gaps"] = ai_result.get("evidence_gaps", [])
-
-        # Prefer AI-generated claim breakdown; use fallback if unavailable.
-        ai_parts = ai_result.get("claim_parts") or []
-        claim_parts = ai_parts if ai_parts else fallback_parts
-
-    else:
-        analysis["summary"] = (
-            "The AI service could not generate an assessment. "
-            "Please try again later."
-        )
-        analysis["key_findings"] = []
-        analysis["evidence_gaps"] = [
-            "AI assessment failed. Check the server logs and Groq configuration."
-        ]
-        claim_parts = fallback_parts
-
-    analysis["verdict"] = "Unverified"
-    analysis["confidence"] = "Not assessed"
-
-    status = "Research completed" if sources else "Research unavailable"
+    try:
+        ai = ask_ai(claim, sources)
+        status = "Completed"
+    except AIError as exc:
+        print(f"Checkmate AI: {exc}")
+        ai = {
+            "answer": f"No AI answer. {exc}",
+            "verdict": "Unverified",
+            "confidence": "Not assessed",
+            "key_findings": [],
+            "evidence_gaps": [],
+            "claim_parts": [],
+        }
+        status = "AI failed"
 
     return {
         "claim": claim,
-        "claim_parts": [
-            {
-                "id": p.get("id", f"P{i + 1}"),
-                "text": p.get("text", ""),
-                "explanation": p.get("explanation", "")
-            }
-            for i, p in enumerate(claim_parts)
-            if p.get("text")
-        ],
         "status": status,
-        "verdict": "Unverified",
-        "confidence": "Not assessed",
-        "summary": analysis["summary"],
-        "supporting": analysis.get("supporting", []),
-        "contradicting": analysis.get("contradicting", []),
-        "key_findings": analysis.get("key_findings", []),
-        "evidence_gaps": analysis.get("evidence_gaps", []),
+        "summary": ai["answer"],
+        "verdict": ai["verdict"],
+        "confidence": ai["confidence"],
+        "key_findings": ai["key_findings"],
+        "evidence_gaps": ai["evidence_gaps"],
+        "claim_parts": ai["claim_parts"],
         "sources": sources,
-        "source_breakdown": analysis.get("source_breakdown", {}),
-        "retrieved_count": analysis.get("retrieved_count", 0),
-        "limitations": analysis.get("limitations", []),
+        "limitations": [
+            "The verdict and confidence are AI estimates, not proof.",
+            "Check the original sources before relying on the answer.",
+        ],
         "search_errors": list(dict.fromkeys(errors)),
-        "analysis": analysis
     }
 
 

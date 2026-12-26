@@ -55,8 +55,8 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ claim })
         });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || "The investigation could not be completed.");
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.status) throw new Error(data.error || `The server failed (HTTP ${response.status}). Check the Flask terminal.`);
         renderResult(data);
         showToast("Research completed and saved to your archive.");
       } catch (error) {
@@ -95,7 +95,7 @@
     const claimParts = data.claim_parts || [];
     if (claimPartsList) {
       claimPartsList.innerHTML = claimParts.length
-        ? claimParts.map(part => `<article class="claim-part"><span class="claim-part-number">${String(part.id).padStart(2, "0")}</span><p>${escapeHtml(part.text)}</p></article>`).join("")
+        ? claimParts.map(part => `<article class="claim-part"><span class="claim-part-number">${String(part.id).padStart(2, "0")}</span><p>${escapeHtml(part.text)}${part.explanation ? `<br><small>${escapeHtml(part.explanation)}</small>` : ""}</p></article>`).join("")
         : '<p class="mapping-note">No separate claim parts could be identified. The original statement is retained as one item.</p>';
     }
 
